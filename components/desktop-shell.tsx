@@ -1293,6 +1293,11 @@ function useAndroidNativeKeyboardViewport() {
       } else {
         root.style.setProperty("--phone-screen-height", `${Math.round((window.innerHeight + drop) / compatibilityScale)}px`);
       }
+      // 宽度同样跟随视口：横竖屏切换、窗口缩放时同步更新。
+      // 用 innerWidth 而非 visualViewport.width：后者在 Android 键盘弹出后
+      // 会把宽度也缩小，导致手机壳被压扁；innerWidth 在 interactive-widget=resizes-content
+      // 模式下只随键盘改变高度，宽度保持物理视口不变。
+      root.style.setProperty("--phone-screen-width", `${Math.round(window.innerWidth / compatibilityScale)}px`);
     };
 
     const requestApply = () => {
@@ -1352,6 +1357,63 @@ const MusicShellOverlays = memo(function MusicShellOverlays({
   );
 });
 
+/**
+ * APK 壳（FloatShell WebView）环境检测与布局变量注入。
+ *
+ * 为什么需要单独成 hook：
+ * - `PWAManifestInjector` 只有在用户手动开启「显示系统状态栏」时才挂
+ *   `html[data-pwa-display-mode]`；APK 壳中用户没碰过开关，标记不存在，
+ *   `@media (hover: none)` 里壳体变量的置零规则全部不生效。
+ * - 结果：`--phone-frame-size: 4px` + `--phone-case-padding: 6px` 保持默认值，
+ *   `--phone-total-width = 100vw + 20px`，`.phone-shell-wrap` 宽度 = `100vw + 28px`，
+ *   在 320px 视口上溢出 28px，整个手机壳被横向裁切。
+ *
+ * 检测方式：复用 `lib/shell-detect.ts` 的 `isShellEnvironment()`（UA 包含 FloatShell/），
+ * 但不引入模块依赖——直接内联判断，与壳的约定一致。
+ */
+function useShellEnvironmentVars() {
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (!/FloatShell\//i.test(navigator.userAgent || "")) return;
+
+    const root = document.documentElement;
+    root.dataset.shellEnvironment = "true";
+
+    const shellVars: Record<string, string> = {
+      "--phone-frame-size": "0px",
+      "--phone-case-padding": "0px",
+      "--phone-case-border-size": "0px",
+      "--phone-screen-radius": "0px",
+      "--phone-frame-radius": "0px",
+      "--phone-case-radius": "0px",
+      // 壳环境中直接用视口尺寸，不走设计稿 390px 兜底
+      "--phone-screen-width": "100vw",
+      "--phone-screen-height": "100dvh",
+      // 移除可能由 applyDeviceCompatibilitySettings 设置的缩放，
+      // 壳环境不需要 transform: scale()——壳本身已铺满视口。
+      "--compat-layout-scale": "1",
+    };
+
+    const apply = () => {
+      for (const [key, value] of Object.entries(shellVars)) {
+        root.style.setProperty(key, value);
+      }
+    };
+
+    apply();
+    window.addEventListener("resize", apply);
+    window.addEventListener("orientationchange", apply);
+    window.visualViewport?.addEventListener("resize", apply);
+
+    return () => {
+      window.removeEventListener("resize", apply);
+      window.removeEventListener("orientationchange", apply);
+      window.visualViewport?.removeEventListener("resize", apply);
+      delete root.dataset.shellEnvironment;
+    };
+  }, []);
+}
+
 export function DesktopShell({ initialThemeProfile, initialThemeAssets }: DesktopShellProps) {
   const musicOverlayControllerRef = useRef<MusicOverlayController | null>(null);
   const handleMusicOverlayControllerChange = useCallback((controller: MusicOverlayController | null) => {
@@ -1359,6 +1421,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   }, []);
   useAndroidCaretKeyboardLift();
   useAndroidNativeKeyboardViewport();
+  useShellEnvironmentVars();
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [layout, setLayout] = useState<DesktopLayout>(DEFAULT_LAYOUT);
   // Dock is an ordered icon-id list (max DOCK_MAX), kept disjoint from `layout`.

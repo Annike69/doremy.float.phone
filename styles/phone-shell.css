@@ -1484,3 +1484,46 @@
     transform-origin: top left;
   }
 }
+
+/* ── 窄屏手机紧凑布局（视口 ≤ 360px） ──
+   在 320~360px 视口下，390px 设计稿的 12px 内边距 + 56px 最小 slot 会导致
+   内容溢出或元素被裁。这里把内边距收到 8px、slot 最小值降到 40px，
+   负外边距同步收缩，保证内容区始终 ≥ 视口宽 - 16px。
+   仅对触屏设备生效；横屏时视口宽度可能更窄，同样走这条规则。 */
+@media (max-width: 360px) and (hover: none) {
+  /* 壳环境（APK WebView）中壳体变量已被 JS 置零，
+     但 .phone-shell-wrap 的 +8px 仍会导致溢出，这里直接收掉。 */
+  [data-shell-environment="true"] .phone-shell-wrap,
+  .phone-shell-wrap {
+    width: 100vw;
+    margin-inline: 0;
+  }
+
+  .phone-shell {
+    padding: 8px;
+  }
+
+  .phone-workspace:not(.app-open) {
+    margin-inline: -8px;
+  }
+
+  .icon-grid,
+  .dock {
+    --slot-size: clamp(40px, calc((100vw - 64px) / 4), 56px);
+    --slot-gap-x: clamp(4px, 3vw, 12px);
+    --slot-icon-width: min(56px, var(--slot-size));
+    --slot-icon-height: min(56px, var(--slot-size));
+  }
+
+  .dock {
+    width: min(
+      calc((var(--dock-count) * var(--slot-size)) + ((var(--dock-count) - 1) * var(--slot-gap-x)) + 24px),
+      calc(100% - 4px)
+    );
+  }
+
+  .phone-shell-notice {
+    width: min(calc(100% - 16px), 320px);
+    max-width: calc(100% - 16px);
+  }
+}
