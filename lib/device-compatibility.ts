@@ -131,9 +131,18 @@ export function applyDeviceCompatibilitySettings(
     root.style.setProperty("--phone-screen-height", Math.round(viewportHeight / userScale) + "px");
     root.style.setProperty("--compat-layout-scale", String(userScale));
   } else {
-    root.style.removeProperty("--phone-screen-width");
-    root.style.removeProperty("--phone-screen-height");
-    root.style.removeProperty("--compat-layout-scale");
+    // 壳环境（FloatShell APK）：不走设计稿 390px 兜底，直接用视口尺寸。
+    // 否则 removeProperty 会回退到 tokens.css 的 390px，
+    // 在 320px 视口上内容被裁，且每次 resize / orientationchange 都会重置。
+    if (/FloatShell\//i.test(navigator.userAgent || "")) {
+      root.style.setProperty("--phone-screen-width", viewportWidth + "px");
+      root.style.setProperty("--phone-screen-height", viewportHeight + "px");
+      root.style.setProperty("--compat-layout-scale", "1");
+    } else {
+      root.style.removeProperty("--phone-screen-width");
+      root.style.removeProperty("--phone-screen-height");
+      root.style.removeProperty("--compat-layout-scale");
+    }
   }
 }
 
